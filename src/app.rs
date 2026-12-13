@@ -14,6 +14,8 @@ const SEEK_STEP: i64 = 10 * SECOND as i64;
 pub enum Command {
     RandomJump,
     TogglePause,
+    Play,
+    Pause,
     SeekForward,
     SeekBackward,
     Faster,
@@ -179,10 +181,15 @@ impl<B: Backend, R: Rng> Controller<B, R> {
         }
         self.backend.set_playing(false);
         self.refresh()?;
-        if command == Command::TogglePause {
-            self.state = match self.state {
-                PlaybackState::Playing => PlaybackState::Paused,
-                PlaybackState::Paused => PlaybackState::Playing,
+        if matches!(
+            command,
+            Command::Play | Command::Pause | Command::TogglePause
+        ) {
+            self.state = match (command, self.state) {
+                (Command::Play, _) | (Command::TogglePause, PlaybackState::Paused) => {
+                    PlaybackState::Playing
+                }
+                _ => PlaybackState::Paused,
             };
         } else {
             let random = command == Command::RandomJump;
@@ -332,6 +339,25 @@ mod tests {
 
     fn advance(app: &Controller<Fake, StdRng>, local: Tick) {
         app.current.progress.0.set(local);
+    }
+
+    #[test]
+    fn separate_media_play_and_pause_commands_are_idempotent() {
+        let mut app = controller(vec![100 * SECOND]);
+        for _ in 0..2 {
+            app.handle(Command::Pause).unwrap();
+            assert_eq!(app.view().state, PlaybackState::Paused);
+            assert!(!app.backend.playing);
+        }
+        let position = app.position();
+        app.handle(Command::SeekBackward).unwrap();
+        assert_eq!(app.position(), app.timeline.shift(position, -SEEK_STEP));
+        assert!(!app.backend.playing);
+        for _ in 0..2 {
+            app.handle(Command::Play).unwrap();
+            assert_eq!(app.view().state, PlaybackState::Playing);
+            assert!(app.backend.playing);
+        }
     }
 
     #[test]

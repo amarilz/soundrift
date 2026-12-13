@@ -32,3 +32,6 @@ If Soundrift is installed, run `soundrift ~/audio/comedy`. Use a folder containi
 Seeking and random jumps preserve the paused state.
 
 Playback starts at 1.00×. Changing speed preserves the original pitch.
+
+On macOS, the media keys work when Soundrift is the active Now Playing app.
+Play/Pause toggles playback. Next and Previous seek forward and backward by 10 seconds.

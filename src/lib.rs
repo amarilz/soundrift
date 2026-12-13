@@ -3,3 +3,6 @@ pub mod audio;
 pub mod domain;
 pub mod playback;
 pub mod ui;
+
+#[cfg(target_os = "macos")]
+mod macos_media;

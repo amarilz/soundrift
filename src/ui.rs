@@ -10,7 +10,7 @@ use std::{
 };
 
 use crossterm::{
-    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
+    event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MediaKeyCode},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
@@ -58,17 +58,35 @@ pub fn run<T>(
         Terminal::new(CrosstermBackend::new(stdout()))?;
     let mut last_draw = Instant::now() - Duration::from_secs(1);
     let mut resize = true;
+    #[cfg(target_os = "macos")]
+    let mut media = None;
     while !worker.is_finished() {
         if resize || last_draw.elapsed() >= Duration::from_millis(100) {
             let view = view
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .clone();
+            #[cfg(target_os = "macos")]
+            if let Some(view) = &view {
+                if media.is_none() {
+                    media = crate::macos_media::MediaControls::new(commands);
+                }
+                if let Some(media) = &mut media {
+                    media.update(names, view);
+                }
+            }
             terminal.draw(|frame| render(frame, names, view.as_ref()))?;
             last_draw = Instant::now();
             resize = false;
         }
         let wait = Duration::from_millis(100).saturating_sub(last_draw.elapsed());
+        #[cfg(target_os = "macos")]
+        let wait = if let Some(media) = &media {
+            media.poll();
+            wait.min(Duration::from_millis(20))
+        } else {
+            wait
+        };
         if event::poll(wait)? {
             match event::read()? {
                 Event::Resize(..) => resize = true,
@@ -97,7 +115,19 @@ pub fn quits(key: KeyEvent) -> bool {
 fn command(key: KeyEvent) -> Option<Command> {
     match (key.code, key.kind) {
         (KeyCode::Char('s' | 'S'), KeyEventKind::Press) => Some(Command::RandomJump),
-        (KeyCode::Char(' '), KeyEventKind::Press) => Some(Command::TogglePause),
+        (KeyCode::Char(' ') | KeyCode::Media(MediaKeyCode::PlayPause), KeyEventKind::Press) => {
+            Some(Command::TogglePause)
+        }
+        (KeyCode::Media(MediaKeyCode::Play), KeyEventKind::Press) => Some(Command::Play),
+        (KeyCode::Media(MediaKeyCode::Pause), KeyEventKind::Press) => Some(Command::Pause),
+        (
+            KeyCode::Media(MediaKeyCode::TrackPrevious | MediaKeyCode::Rewind),
+            KeyEventKind::Press,
+        ) => Some(Command::SeekBackward),
+        (
+            KeyCode::Media(MediaKeyCode::TrackNext | MediaKeyCode::FastForward),
+            KeyEventKind::Press,
+        ) => Some(Command::SeekForward),
         (KeyCode::Char('+' | '='), _) => Some(Command::Faster),
         (KeyCode::Char('-'), _) => Some(Command::Slower),
         (KeyCode::Left, _) => Some(Command::SeekBackward),
@@ -338,6 +368,24 @@ mod tests {
         for (code, expected) in [
             (KeyCode::Char('s'), Command::RandomJump),
             (KeyCode::Char(' '), Command::TogglePause),
+            (KeyCode::Media(MediaKeyCode::Play), Command::Play),
+            (KeyCode::Media(MediaKeyCode::Pause), Command::Pause),
+            (
+                KeyCode::Media(MediaKeyCode::PlayPause),
+                Command::TogglePause,
+            ),
+            (
+                KeyCode::Media(MediaKeyCode::TrackNext),
+                Command::SeekForward,
+            ),
+            (
+                KeyCode::Media(MediaKeyCode::TrackPrevious),
+                Command::SeekBackward,
+            ),
+            (
+                KeyCode::Media(MediaKeyCode::FastForward),
+                Command::SeekForward,
+            ),
             (KeyCode::Char('+'), Command::Faster),
             (KeyCode::Char('='), Command::Faster),
             (KeyCode::Char('-'), Command::Slower),
