@@ -1253,6 +1253,7 @@ dependencies = [
  "ratatui",
  "rodio",
  "symphonia",
+ "wsola",
 ]
 
 [[package]]
@@ -1916,6 +1917,15 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
+name = "wsola"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e172e22be78e8ed2843e3acd0c87e120508c0baa2d07337b8db47ce62299a12"
+dependencies = [
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "zerocopy"

@@ -7,6 +7,7 @@ Soundrift is a terminal player for local MP3 files.
 - Shuffles the tracks at startup, starts at a random point in the library, and plays continuously in a loop.
 - Jumps to a random unplayed point. If the entire library has been heard, the next jump starts a new coverage cycle.
 - Pauses, resumes, and seeks in 10-second steps across track boundaries.
+- Adjusts playback speed from 1.00× to 3.00× in steps of 0.10×.
 - Shows the current track, playback progress, listening coverage, and session statistics.
 
 ## Run
@@ -25,6 +26,9 @@ If Soundrift is installed, run `soundrift ~/audio/comedy`. Use a folder containi
 | `Space` | Pause or resume |
 | `s` | Jump to a random unplayed point |
 | `←` / `→` | Seek backward or forward 10 seconds |
+| `-` / `+` (or `=`) | Decrease or increase playback speed |
 | `q` / `Ctrl+C` | Quit |
 
 Seeking and random jumps preserve the paused state.
+
+Playback starts at 1.00×. Changing speed preserves the original pitch.

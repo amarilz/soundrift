@@ -98,6 +98,8 @@ fn command(key: KeyEvent) -> Option<Command> {
     match (key.code, key.kind) {
         (KeyCode::Char('s' | 'S'), KeyEventKind::Press) => Some(Command::RandomJump),
         (KeyCode::Char(' '), KeyEventKind::Press) => Some(Command::TogglePause),
+        (KeyCode::Char('+' | '='), _) => Some(Command::Faster),
+        (KeyCode::Char('-'), _) => Some(Command::Slower),
         (KeyCode::Left, _) => Some(Command::SeekBackward),
         (KeyCode::Right, _) => Some(Command::SeekForward),
         _ => None,
@@ -124,7 +126,7 @@ fn panel(title: &str) -> Block<'_> {
     Block::default().borders(Borders::ALL).title(title)
 }
 
-const SHORTCUTS: &str = "Space Pause/Play  S Random jump  ←/→ Seek 10s  Q Quit";
+const SHORTCUTS: &str = "Space Pause/Play  S Random jump  ←/→ Seek 10s  -/+ Speed  Q Quit";
 
 fn render(frame: &mut Frame<'_>, names: &[String], view: Option<&View>) {
     let Some(view) = view else {
@@ -135,7 +137,12 @@ fn render(frame: &mut Frame<'_>, names: &[String], view: Option<&View>) {
         return;
     };
     let area = frame.area();
-    if area.height < 19 || area.width < 30 {
+    let state = match view.state {
+        PlaybackState::Playing => "Playing",
+        PlaybackState::Paused => "Paused",
+    };
+    let status = format!(" {state} · {:.2}× ", f32::from(view.speed) / 10.0);
+    if area.height < 19 || area.width < 45 {
         frame.render_widget(
             Paragraph::new(vec![
                 Line::from(safe_text(&names[view.index])),
@@ -144,12 +151,8 @@ fn render(frame: &mut Frame<'_>, names: &[String], view: Option<&View>) {
                     display_time(view.local),
                     display_time(view.track_duration)
                 )),
-                Line::from(if view.state == PlaybackState::Playing {
-                    "Playing"
-                } else {
-                    "Paused"
-                }),
-                Line::from("Space  S  ←/→  Q"),
+                Line::from(status.trim().to_owned()),
+                Line::from("Space  S  ←/→  -/+  Q"),
             ])
             .block(panel(" Soundrift ")),
             area,
@@ -164,11 +167,7 @@ fn render(frame: &mut Frame<'_>, names: &[String], view: Option<&View>) {
     ])
     .areas(area);
 
-    let state = match view.state {
-        PlaybackState::Playing => " Playing ",
-        PlaybackState::Paused => " Paused ",
-    };
-    let header = panel(" Soundrift ").title_top(Line::from(state).right_aligned());
+    let header = panel(" Soundrift ").title_top(Line::from(status).right_aligned());
     let [file, progress, details] =
         Layout::vertical([Constraint::Length(1); 3]).areas(header.inner(track));
     frame.render_widget(header, track);
@@ -222,7 +221,12 @@ fn render(frame: &mut Frame<'_>, names: &[String], view: Option<&View>) {
         Paragraph::new(statistics).block(panel(" Session statistics ")),
         stats,
     );
-    let mut footer = vec![Line::from(SHORTCUTS)];
+    let shortcuts = if area.width >= 64 {
+        SHORTCUTS
+    } else {
+        "Space  S Jump  ←/→ Seek  -/+ Speed  Q Quit"
+    };
+    let mut footer = vec![Line::from(shortcuts)];
     if let Some(notice) = &view.notice {
         footer.push(Line::styled(
             safe_text(notice),
@@ -287,6 +291,7 @@ mod tests {
             session: 8 * SECOND,
             jumps: 1,
             state: PlaybackState::Paused,
+            speed: 11,
             notice: None,
         };
         let names = ["comedy.mp3".to_owned()];
@@ -296,11 +301,12 @@ mod tests {
             .unwrap();
         let screen = terminal.backend().to_string();
         for expected in [
-            "Paused",
+            "Paused · 1.10×",
             "comedy.mp3",
             "00:00:05 / 00:00:20",
             "25.0%",
             "S Random jump",
+            "-/+ Speed",
             "▲",
             "█",
             "░",
@@ -314,7 +320,12 @@ mod tests {
         terminal
             .draw(|frame| render(frame, &names, Some(&view)))
             .unwrap();
-        assert!(terminal.backend().to_string().contains("Space  S  ←/→  Q"));
+        assert!(
+            terminal
+                .backend()
+                .to_string()
+                .contains("Space  S  ←/→  -/+  Q")
+        );
     }
 
     #[test]
@@ -327,6 +338,9 @@ mod tests {
         for (code, expected) in [
             (KeyCode::Char('s'), Command::RandomJump),
             (KeyCode::Char(' '), Command::TogglePause),
+            (KeyCode::Char('+'), Command::Faster),
+            (KeyCode::Char('='), Command::Faster),
+            (KeyCode::Char('-'), Command::Slower),
             (KeyCode::Left, Command::SeekBackward),
             (KeyCode::Right, Command::SeekForward),
         ] {

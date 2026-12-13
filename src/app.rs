@@ -5,7 +5,7 @@ use rand::Rng;
 use crate::{
     audio::Result,
     domain::{History, SECOND, Tick, Timeline},
-    playback::{Backend, Progress},
+    playback::{Backend, MAX_SPEED, MIN_SPEED, NORMAL_SPEED, Progress},
 };
 
 const SEEK_STEP: i64 = 10 * SECOND as i64;
@@ -16,6 +16,8 @@ pub enum Command {
     TogglePause,
     SeekForward,
     SeekBackward,
+    Faster,
+    Slower,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +44,7 @@ pub struct View {
     pub session: Tick,
     pub jumps: u64,
     pub state: PlaybackState,
+    pub speed: u8,
     pub notice: Option<String>,
 }
 
@@ -53,6 +56,7 @@ pub struct Controller<B: Backend, R> {
     current: Track<B::Progress>,
     next: Track<B::Progress>,
     state: PlaybackState,
+    speed: u8,
     started: Instant,
     playback: Tick,
     jumps: u64,
@@ -87,6 +91,7 @@ impl<B: Backend, R: Rng> Controller<B, R> {
                 recorded: 0,
             },
             state: PlaybackState::Playing,
+            speed: NORMAL_SPEED,
             started,
             playback: 0,
             jumps: 0,
@@ -157,12 +162,21 @@ impl<B: Backend, R: Rng> Controller<B, R> {
             session: self.started.elapsed().as_nanos().min(u128::from(Tick::MAX)) as Tick,
             jumps: self.jumps,
             state: self.state,
+            speed: self.speed,
             notice: self.notice.clone(),
         }
     }
 
     pub fn handle(&mut self, command: Command) -> Result<()> {
         self.notice = None;
+        if matches!(command, Command::Faster | Command::Slower) {
+            self.speed = match command {
+                Command::Faster => (self.speed + 1).min(MAX_SPEED),
+                _ => (self.speed - 1).max(MIN_SPEED),
+            };
+            self.backend.set_speed(self.speed);
+            return Ok(());
+        }
         self.backend.set_playing(false);
         self.refresh()?;
         if command == Command::TogglePause {
@@ -255,6 +269,7 @@ mod tests {
     struct Fake {
         lengths: Vec<Tick>,
         playing: bool,
+        speed: u8,
         queued: RefCell<Vec<FakeProgress>>,
         fail: Cell<bool>,
     }
@@ -295,6 +310,9 @@ mod tests {
         fn set_playing(&mut self, playing: bool) {
             self.playing = playing;
         }
+        fn set_speed(&mut self, tenths: u8) {
+            self.speed = tenths;
+        }
         fn check(&self) -> Result<()> {
             Ok(())
         }
@@ -305,6 +323,7 @@ mod tests {
         let fake = Fake {
             lengths,
             playing: false,
+            speed: NORMAL_SPEED,
             queued: RefCell::default(),
             fail: Cell::new(false),
         };
@@ -313,6 +332,35 @@ mod tests {
 
     fn advance(app: &Controller<Fake, StdRng>, local: Tick) {
         app.current.progress.0.set(local);
+    }
+
+    #[test]
+    fn speed_steps_are_bounded_and_preserve_position_and_pause() {
+        let mut app = controller(vec![100 * SECOND]);
+        assert_eq!(app.view().speed, NORMAL_SPEED);
+        app.handle(Command::Faster).unwrap();
+        assert_eq!(app.backend.speed, 11);
+        assert!(app.backend.playing);
+
+        app.handle(Command::TogglePause).unwrap();
+        let position = app.position();
+        app.handle(Command::Slower).unwrap();
+        assert_eq!(app.view().speed, NORMAL_SPEED);
+        for _ in 0..30 {
+            app.handle(Command::Slower).unwrap();
+        }
+        assert_eq!(app.backend.speed, MIN_SPEED);
+        assert_eq!(app.position(), position);
+        assert!(!app.backend.playing);
+
+        for _ in 0..30 {
+            app.handle(Command::Faster).unwrap();
+        }
+        assert_eq!(app.backend.speed, MAX_SPEED);
+        app.handle(Command::SeekForward).unwrap();
+        assert_eq!(app.view().speed, MAX_SPEED);
+        assert_eq!(app.backend.speed, MAX_SPEED);
+        assert!(!app.backend.playing);
     }
 
     #[test]
