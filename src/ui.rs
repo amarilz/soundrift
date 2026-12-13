@@ -28,6 +28,11 @@ use crate::{
     domain::{SECOND, Tick},
 };
 
+#[cfg(target_os = "linux")]
+use crate::linux_media::MediaControls;
+#[cfg(target_os = "macos")]
+use crate::macos_media::MediaControls;
+
 struct TerminalSession;
 
 impl TerminalSession {
@@ -58,18 +63,21 @@ pub fn run<T>(
         Terminal::new(CrosstermBackend::new(stdout()))?;
     let mut last_draw = Instant::now() - Duration::from_secs(1);
     let mut resize = true;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     let mut media = None;
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let mut media_attempted = false;
     while !worker.is_finished() {
         if resize || last_draw.elapsed() >= Duration::from_millis(100) {
             let view = view
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .clone();
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             if let Some(view) = &view {
-                if media.is_none() {
-                    media = crate::macos_media::MediaControls::new(commands);
+                if !media_attempted {
+                    media_attempted = true;
+                    media = MediaControls::new(commands);
                 }
                 if let Some(media) = &mut media {
                     media.update(names, view);

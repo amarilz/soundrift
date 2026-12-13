@@ -22,3 +22,6 @@ proptest = "1.9"
 macos-now-playing = "0.1.0"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSResponder", "NSRunningApplication"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5.19"
