@@ -1,6 +1,6 @@
 use std::{
     io,
-    path::PathBuf,
+    path::Path,
     process::ExitCode,
     sync::{
         Mutex,
@@ -22,14 +22,17 @@ use soundrift::{
 
 #[derive(Parser)]
 #[command(version, about)]
-struct Cli {
-    /// Local directory containing MP3 files
-    directory: PathBuf,
-}
+struct Cli {}
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
-    match run(cli) {
+    Cli::parse();
+    let Some(directory) = rfd::FileDialog::new()
+        .set_title("Soundrift — Select your MP3 folder")
+        .pick_folder()
+    else {
+        return ExitCode::SUCCESS;
+    };
+    match run(&directory) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("soundrift: {error}");
@@ -38,14 +41,14 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> Result<()> {
+fn run(directory: &Path) -> Result<()> {
     let started = Instant::now();
-    let (mut files, warnings) = discover(&cli.directory)?;
+    let (mut files, warnings) = discover(directory)?;
     for warning in warnings {
         eprintln!("soundrift: skipping {warning}");
     }
     if files.is_empty() {
-        return Err(format!("{}: no playable MP3 files", cli.directory.display()).into());
+        return Err(format!("{}: no playable MP3 files", directory.display()).into());
     }
     let mut rng = StdRng::from_entropy();
     files.shuffle(&mut rng);

@@ -16,10 +16,12 @@ Build with Rust 1.87 or later. Playback requires an audio output device. On Debi
 
 ```sh
 cargo build --release
-./target/release/soundrift ~/audio/comedy
+./target/release/soundrift
 ```
 
-If Soundrift is installed, run `soundrift ~/audio/comedy`. Use a folder containing MP3 files directly.
+If Soundrift is installed, run `soundrift`. At startup, select the folder containing your MP3s in the system folder picker. Soundrift scans the selected folder only. Cancel to exit.
+
+On Linux, the picker requires a desktop session with an XDG file chooser portal or Zenity.
 
 | Key | Action |
 | --- | --- |
