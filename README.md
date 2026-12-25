@@ -12,7 +12,7 @@ Soundrift is a terminal player for local MP3 files.
 
 ## Run
 
-Build with Rust 1.87 or later. Playback requires an audio output device. On Debian or Ubuntu, install `pkg-config` and `libasound2-dev` before building.
+Build with Rust 1.87 or later. Playback requires an audio output device. On Debian or Ubuntu, install `pkg-config`, `libasound2-dev` and `libwayland-dev` before building.
 
 ```sh
 cargo build --release
